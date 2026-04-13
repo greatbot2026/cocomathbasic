@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>果果数数大冒险 (1-20版)</title>
+    <style>
+        body {
+            font-family: 'Comic Sans MS', 'Microsoft YaHei', sans-serif;
+            background-color: #fce4ec; /* 换个粉嫩的背景色 */
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            text-align: center;
+            user-select: none; /* 防止孩子双击选中文字 */
+        }
+        #game-container {
+            background-color: white;
+            border-radius: 25px;
+            box-shadow: 0 12px 35px rgba(0,0,0,0.15);
+            width: 95%;
+            max-width: 650px;
+            padding: 20px 30px 30px 30px;
+            position: relative;
+        }
+        h1 { color: #ec407a; font-size: 28px; margin-top: 0; margin-bottom: 10px;}
+        #question-text { font-size: 24px; color: #5c6bc0; font-weight: bold; margin-bottom: 5px; }
+        .hint { font-size: 15px; color: #8d6e63; margin-bottom: 15px; font-weight: bold; background: #efebe9; display: inline-block; padding: 6px 18px; border-radius: 20px;}
+        
+        /* 水果展示区 - 散落效果 */
+        #image-area {
+            background-color: #f1f8e9;
+            border-radius: 20px;
+            padding: 20px;
+            min-height: 200px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 30px;
+            border: 3px dashed #c5e1a5;
+        }
+        
+        /* 单个水果样式 */
+        .single-fruit { 
+            font-size: 45px; 
+            cursor: pointer; 
+            transition: all 0.2s ease;
+            /* 默认给一点外边距，让排列不那么死板 */
+            margin: 5px;
+        }
+        /* 点击后变暗的效果（模拟数过了/吃掉了） */
+        .single-fruit.counted {
+            filter: grayscale(100%) opacity(30%);
+            transform: scale(0.8);
+        }
+
+        /* 选项按钮 */
+        .options { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 15px; }
+        .option-btn {
+            background-color: #5c6bc0; color: white; border: none; border-radius: 18px;
+            font-size: 32px; font-weight: bold; padding: 15px 10px; cursor: pointer;
+            box-shadow: 0 6px 0 #3949ab; transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .option-btn:active { transform: translateY(6px); box-shadow: 0 0 0 #3949ab; }
+        .option-btn.wrong { background-color: #ef5350; box-shadow: 0 6px 0 #c62828; animation: shake 0.4s; }
+        .option-btn.correct { background-color: #66bb6a; box-shadow: 0 6px 0 #2e7d32; animation: bounce 0.5s; }
+
+        /* 结算界面 */
+        #end-screen { display: none; padding: 30px 0;}
+        .paw-patrol-img { font-size: 100px; margin: 15px 0; animation: bounce 2s infinite;}
+        .paw-patrol-text { font-size: 24px; color: #ff8f00; font-weight: bold; margin-bottom: 30px; line-height: 1.5;}
+        #restart-btn {
+            background-color: #ffca28; color: #d84315; border: none; border-radius: 15px;
+            font-size: 24px; font-weight: bold; padding: 15px 40px; cursor: pointer; box-shadow: 0 6px 0 #ff8f00;
+        }
+        #restart-btn:active { transform: translateY(6px); box-shadow: 0 0 0 #ff8f00; }
+
+        /* 动画 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25%, 75% { transform: translateX(-8px); }
+            50% { transform: translateX(8px); }
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+        
+        /* 手机端适配：选项变成两行两列 */
+        @media (max-width: 500px) {
+            .options { grid-template-columns: 1fr 1fr; }
+            .single-fruit { font-size: 40px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- 游戏进行界面 -->
+    <div id="play-screen">
+        <h1>🍓 果果数数大冒险 🍇</h1>
+        <div id="question-text">找一找，一共有几个水果？</div>
+        <div class="hint">👆 提示：点一下水果，它就会变暗哦（防数错）</div>
+        <div id="image-area"></div>
+        <div class="options" id="options-area"></div>
+    </div>
+
+    <!-- 游戏结束结算界面 -->
+    <div id="end-screen">
+        <h1 style="font-size: 36px; color: #ff9800;">🎉 闯关大成功！ 🎉</h1>
+        <div class="paw-patrol-img" id="dog-img">🐶</div>
+        <div class="paw-patrol-text" id="dog-text"></div>
+        <button id="restart-btn" onclick="startGame()">再玩一次</button>
+    </div>
+</div>
+
+<script>
+    // 扩充水果库 (12种)
+    const fruitsPool = ['🍎', '🍌', '🍓', '🍉', '🍇', '🍒', '🍑', '🍍', '🥝', '🍊', '🍋', '🍈'];
+    
+    // 汪汪队角色语录
+    const pawPatrol = [
+        { icon: '🐶🚓', name: '阿奇', text: '“包在阿奇身上！你真是个数数小天才！”' },
+        { icon: '🐶🚒', name: '毛毛', text: '“我火力全开！你今天表现得太棒啦！”' },
+        { icon: '🐶🚁', name: '天天', text: '“狗狗要飞上天啦！你太聪明了！”' },
+        { icon: '🐶🚜', name: '小砾', text: '“小砾往前冲！你的答案比肉骨头还要完美！”' },
+        { icon: '🐶♻️', name: '灰灰', text: '“绿色代表环保！你把数字都找出来了，真厉害！”' },
+        { icon: '🐶🚤', name: '路马', text: '“开始行动！你在数字海洋里游得真棒！”' }
+    ];
+
+    let currentQuestion = {};
+    let questionsAnswered = 0;
+    const totalQuestionsPerRound = 5; // 每局5道题
+
+    // 音效
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        if (type === 'correct') {
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); 
+            oscillator.frequency.exponentialRampToValueAtTime(1046.50, audioCtx.currentTime + 0.3);
+            gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            oscillator.start(); oscillator.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'wrong') {
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.setValueAtTime(150, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            oscillator.start(); oscillator.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'pop') {
+            // 点击水果时的短促“啵”声
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(300, audioCtx.currentTime + 0.1);
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            oscillator.start(); oscillator.stop(audioCtx.currentTime + 0.1);
+        }
+    }
+
+    // 随机生成一道 1-20 的题目
+    function generateRandomQuestion() {
+        const fruit = fruitsPool[Math.floor(Math.random() * fruitsPool.length)];
+        const count = Math.floor(Math.random() * 20) + 1; // 1 到 20 随机
+        
+        // 生成4个不同的选项
+        let optionsSet = new Set([count]);
+        while(optionsSet.size < 4) {
+            // 干扰项在正确答案附近 -3 到 +3 生成
+            let offset = Math.floor(Math.random() * 7) - 3; 
+            let wrongAnswer = count + offset;
+            
+            // 确保干扰项在 1-25 之间（稍微超出20一点作为迷惑），且不等于正确答案
+            if (wrongAnswer >= 1 && wrongAnswer <= 25 && wrongAnswer !== count) {
+                optionsSet.add(wrongAnswer);
+            }
+        }
+        
+        return {
+            fruit: fruit,
+            count: count,
+            options: Array.from(optionsSet).sort(() => Math.random() - 0.5) // 打乱选项
+        };
+    }
+
+    // 初始化/重新开始游戏
+    function startGame() {
+        questionsAnswered = 0;
+        document.getElementById('end-screen').style.display = 'none';
+        document.getElementById('play-screen').style.display = 'block';
+        nextQuestion();
+    }
+
+    // 加载下一题
+    function nextQuestion() {
+        currentQuestion = generateRandomQuestion();
+        const count = currentQuestion.count;
+        const fruit = currentQuestion.fruit;
+
+        document.getElementById('question-text').innerText = `第 ${questionsAnswered + 1}/${totalQuestionsPerRound} 题：有几个 ${fruit} ？`;
+
+        // 渲染散落的水果
+        const imageArea = document.getElementById('image-area');
+        imageArea.innerHTML = '';
+        
+        for(let i = 0; i < count; i++) {
+            const fruitDiv = document.createElement('div');
+            fruitDiv.className = 'single-fruit';
+            fruitDiv.innerText = fruit;
+            
+            // 给每个水果一点随机的位移，看起来更像自然散落
+            const randomMarginX = Math.floor(Math.random() * 10) - 5;
+            const randomMarginY = Math.floor(Math.random() * 10) - 5;
+            fruitDiv.style.transform = `translate(${randomMarginX}px, ${randomMarginY}px)`;
+            
+            // 点击变暗功能
+            fruitDiv.onclick = function() {
+                if (!this.classList.contains('counted')) {
+                    playSound('pop');
+                    this.classList.add('counted');
+                } else {
+                    // 如果已经点过，再点可以取消变暗
+                    this.classList.remove('counted');
+                }
+            };
+            
+            imageArea.appendChild(fruitDiv);
+        }
+
+        // 渲染选项（1-20版选项按钮横向排开更好看）
+        const optionsArea = document.getElementById('options-area');
+        optionsArea.innerHTML = '';
+        currentQuestion.options.forEach(num => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerText = num;
+            btn.onclick = () => checkAnswer(btn, num, count);
+            optionsArea.appendChild(btn);
+        });
+    }
+
+    // 检查答案
+    function checkAnswer(btn, selected, correct) {
+        if (selected === correct) {
+            playSound('correct');
+            btn.classList.add('correct');
+            // 答对后延迟1秒，让孩子有时间看清楚绿色正确状态
+            setTimeout(() => {
+                questionsAnswered++;
+                if (questionsAnswered < totalQuestionsPerRound) {
+                    nextQuestion();
+                } else {
+                    showEndScreen();
+                }
+            }, 1000);
+        } else {
+            playSound('wrong');
+            btn.classList.add('wrong');
+            setTimeout(() => {
+                btn.classList.remove('wrong');
+            }, 400);
+        }
+    }
+
+    // 显示结算界面
+    function showEndScreen() {
+        document.getElementById('play-screen').style.display = 'none';
+        document.getElementById('end-screen').style.display = 'block';
+        
+        const randomDog = pawPatrol[Math.floor(Math.random() * pawPatrol.length)];
+        document.getElementById('dog-img').innerText = randomDog.icon;
+        document.getElementById('dog-text').innerHTML = `${randomDog.name} 说：<br>${randomDog.text}`;
+        playSound('correct'); // 结算时放个音效庆祝
+    }
+
+    // 启动游戏
+    startGame();
+</script>
+
+</body>
+</html>
